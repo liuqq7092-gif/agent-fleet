@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Agent Fleet · 手机遥控舰队</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0b1020;color:#e8ecf8}
+header{padding:16px;background:linear-gradient(135deg,#1b2450,#3b1d5e)}h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.8;font-size:13px}
+main{padding:14px;max-width:720px;margin:auto}.card{background:#141b36;border:1px solid #26305c;border-radius:14px;padding:14px;margin:12px 0}
+select,textarea,input{width:100%;background:#0b1020;color:#e8ecf8;border:1px solid #33407a;border-radius:10px;padding:11px;margin:6px 0;font-size:16px}
+button{border:0;border-radius:10px;padding:11px 16px;font-size:15px;background:#4f6bff;color:#fff}button:active{transform:scale(.98)}
+.ok{background:#1d9e75}.no{background:#d6455b}.ghost{background:#26305c}.row{display:flex;gap:8px;flex-wrap:wrap}.row input{flex:1}
+.badge{font-size:12px;padding:2px 8px;border-radius:99px;background:#26305c}.waiting_approval{background:#8a5a00}.running{background:#2456a6}.done{background:#146c4c}.failed,.rejected{background:#8c2b3d}
+pre{white-space:pre-wrap;word-break:break-word;background:#080d1d;border-radius:10px;padding:10px;font-size:12.5px;max-height:240px;overflow:auto}
+small{opacity:.75}
+</style></head><body>
+<header><h1>🚀 Agent Fleet</h1><p>手机遥控多 Agent 舰队 · 危险步骤等你审批</p></header>
+<main>
+<section class="card"><b>派一个任务</b>
+<select id="agent"></select>
+<textarea id="prompt" rows="3" placeholder="例如：把 README 翻译成英文"></textarea>
+<button onclick="createTask()" style="width:100%">派出 Agent</button></section>
+<div id="tasks"></div>
+</main>
+<script>
+const token=localStorage.getItem('fleet_token')||'';
+const H={'Content-Type':'application/json',...(token?{'X-Fleet-Token':token}:{})};
+async function api(p,m='GET',b){const r=await fetch(p,{method:m,headers:H,body:b?JSON.stringify(b):undefined});if(r.status===401){const t=prompt('输入 FLEET_TOKEN');if(t){localStorage.setItem('fleet_token',t);location.reload()}}return r.json()}
+async function loadAgents(){const d=await api('/api/agents');document.getElementById('agent').innerHTML=d.agents.map(a=>`<option value="${a.name}">${a.label}${a.available?'':'（未检测到）'}</option>`).join('')}
+async function createTask(){const agent=document.getElementById('agent').value,prompt=document.getElementById('prompt').value.trim();if(!prompt)return alert('先写任务');await api('/api/tasks','POST',{agent,prompt});document.getElementById('prompt').value='';refresh()}
+async function act(id,a){await api(`/api/tasks/${id}/${a}`,'POST',{});refresh()}
+async function sendInput(id){const el=document.getElementById('in-'+id);await api(`/api/tasks/${id}/input`,'POST',{text:el.value});el.value='';refresh()}
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function refresh(){const d=await api('/api/tasks');document.getElementById('tasks').innerHTML=d.tasks.map(t=>`
+<article class="card"><div class="row" style="justify-content:space-between"><b>${esc(t.agent)}</b><span class="badge ${t.status}">${t.status}</span></div>
+<p>${esc(t.prompt)}</p>${t.approval_reason?`<p><small>⚠️ ${esc(t.approval_reason)}</small></p>`:''}
+<pre>${esc(t.log.join('\n'))}</pre>
+${t.status==='waiting_approval'?`<div class="row"><button class="ok" onclick="act('${t.id}','approve')">✅ 批准执行</button><button class="no" onclick="act('${t.id}','reject')">⛔ 拒绝</button></div>`:''}
+${t.status==='running'?`<div class="row"><input id="in-${t.id}" placeholder="给 Agent 发指令…"><button onclick="sendInput('${t.id}')">发送</button><button class="ghost" onclick="act('${t.id}','cancel')">停止</button></div>`:''}
+</article>`).join('')||'<p><small>还没有任务，派第一个吧。</small></p>'}
+loadAgents();refresh();setInterval(refresh,2000);
+</script></body></html>
